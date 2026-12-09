@@ -36,6 +36,9 @@ jobs:
           ZIP_URL: ${{ inputs.zip_url }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
+          POAFF_ZSM: "1"
+          POAFF_ZSM_SOURCE: "stac"
+          POAFF_ZSM_REQUIRED: "true"
         run: |
           case "$ZIP_URL" in
             https://www.sia.aviation-civile.gouv.fr/*) ;;

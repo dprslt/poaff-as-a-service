@@ -23,11 +23,14 @@ from pathlib import Path
 import requests
 
 from poaff_release import (
+    append_zsm_note,
     collect_release_files,
     create_github_release,
     find_release,
     parse_airac_from_filename,
     rename_output_files,
+    zsm_output_error,
+    zsm_required_from_env,
 )
 
 ENTRYPOINT = "/app/docker-entrypoint.py"
@@ -100,13 +103,19 @@ def main() -> None:
     if not release_files:
         sys.exit("ERROR: processing produced no release files")
 
+    zsm_problem = zsm_output_error(
+        POAFF_OUTPUT, required=zsm_required_from_env()
+    )
+    if zsm_problem:
+        sys.exit("ERROR: {0}".format(zsm_problem))
+
     result = create_github_release(
         release_files=release_files,
         github_token=token,
         repo=repo,
         tag=tag,
         release_name=airac_info["name"],
-        release_body=airac_info["body"],
+        release_body=append_zsm_note(airac_info["body"], POAFF_OUTPUT),
         is_latest=airac_info["is_latest"],
     )
     if "error" in result:
