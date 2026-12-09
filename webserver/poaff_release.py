@@ -4,6 +4,8 @@ Release helpers shared by the web server (app.py) and the headless CLI
 GitHub release creation.
 """
 
+import json
+import os
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -76,6 +78,343 @@ def parse_airac_from_filename(filename: str) -> Optional[dict]:
 
 
 # ---------------------------------------------------------------------------
+# ZSM summary
+# ---------------------------------------------------------------------------
+
+ZSM_SUMMARY_FILE = "zsm-summary.json"
+
+ZSM_ID_RE = re.compile(r"LFZSMDSTAC\d+")
+
+# Layout A: main global assets come as combined (AIP + ZSM), AIP-only (-aip)
+# and ZSM-only (-zsm). The leading '*' keeps the patterns prefix-independent
+# ('global@' before rename_output_files, 'aip-MM-YY@' after).
+ZSM_LAYOUT_ASSETS = (
+    (
+        "VFR GeoJSON",
+        "*@airspaces-vfr.geojson",
+        "*@airspaces-vfr-aip.geojson",
+        "*@airspaces-vfr-zsm.geojson",
+    ),
+    (
+        "free-flight GeoJSON",
+        "*@airspaces-freeflight.geojson",
+        "*@airspaces-freeflight-aip.geojson",
+        "*@airspaces-freeflight-zsm.geojson",
+    ),
+    (
+        "VFR OpenAir gpsWithTopo",
+        "*@airspaces-vfr-gpsWithTopo.txt",
+        "*@airspaces-vfr-gpsWithTopo-aip.txt",
+        "*@airspaces-vfr-gpsWithTopo-zsm.txt",
+    ),
+    (
+        "VFR OpenAir gpsWithoutTopo",
+        "*@airspaces-vfr-gpsWithoutTopo.txt",
+        "*@airspaces-vfr-gpsWithoutTopo-aip.txt",
+        "*@airspaces-vfr-gpsWithoutTopo-zsm.txt",
+    ),
+    (
+        "free-flight OpenAir gpsWithTopo",
+        "*@airspaces-freeflight-gpsWithTopo.txt",
+        "*@airspaces-freeflight-gpsWithTopo-aip.txt",
+        "*@airspaces-freeflight-gpsWithTopo-zsm.txt",
+    ),
+)
+
+ZSM_LAYOUT_FILE_NOTE = (
+    "Main global files: the existing @airspaces-vfr and @airspaces-freeflight "
+    "files (GeoJSON and OpenAir) are AIP + ZSM; the -aip siblings are AIP only; "
+    "the -zsm siblings are ZSM only; regional geo* files stay AIP + ZSM."
+)
+
+
+def read_zsm_summary(output_dir: Path) -> Optional[dict]:
+    """Read the entrypoint's ZSM report, or ``None`` when it was not written."""
+    path = Path(output_dir) / ZSM_SUMMARY_FILE
+    if not path.exists():
+        return None
+    try:
+        summary = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return summary if isinstance(summary, dict) else None
+
+
+def _asset_text(path: Path) -> str:
+    return Path(path).read_text(encoding="utf-8", errors="replace")
+
+
+def zsm_ids_in_text(text: str) -> set:
+    """Return the distinct ``LFZSMDSTAC*`` ids found in *text*."""
+    return set(ZSM_ID_RE.findall(text))
+
+
+def read_zsm_ids(
+    output_dir: Path, pattern: str = "*@airspaces-vfr.geojson"
+) -> set:
+    """Return the distinct ids in release files matching *pattern*."""
+    poaff_dir = Path(output_dir) / "_POAFF"
+    if not poaff_dir.exists():
+        return set()
+    ids = set()
+    for path in poaff_dir.glob(pattern):
+        if path.is_file():
+            ids.update(zsm_ids_in_text(_asset_text(path)))
+    return ids
+
+
+def count_zsm_ids(
+    output_dir: Path, pattern: str = "*@airspaces-vfr.geojson"
+) -> int:
+    """Count distinct ``LFZSMDSTAC*`` ids in release files matching *pattern*.
+
+    The leading ``*`` makes this independent of the output prefix
+    (``global@`` before ``rename_output_files``, ``aip-MM-YY@`` after).
+    """
+    return len(read_zsm_ids(output_dir, pattern))
+
+
+def zsm_required_from_env() -> bool:
+    """Read ``POAFF_ZSM_REQUIRED`` with the same truthy set as the entrypoint."""
+    return os.environ.get("POAFF_ZSM_REQUIRED", "").strip().lower() in (
+        "1", "true", "yes", "on",
+    )
+
+
+def _find_asset(output_dir: Path, pattern: str):
+    """Return ``(path, error)`` for the single _POAFF file matching *pattern*."""
+    poaff_dir = Path(output_dir) / "_POAFF"
+    if not poaff_dir.exists():
+        return None, "missing"
+    matches = sorted(p for p in poaff_dir.glob(pattern) if p.is_file())
+    if not matches:
+        return None, "missing"
+    if len(matches) > 1:
+        return None, "ambiguous ({0})".format(
+            ", ".join(p.name for p in matches)
+        )
+    return matches[0], None
+
+
+def _geojson_features(path: Path) -> list:
+    data = json.loads(_asset_text(path))
+    if not isinstance(data, dict) or not isinstance(data.get("features"), list):
+        raise ValueError("missing features list in {0}".format(Path(path).name))
+    return data["features"]
+
+
+def _is_zsm_feature(feature: object) -> bool:
+    if not isinstance(feature, dict):
+        return False
+    properties = feature.get("properties")
+    if not isinstance(properties, dict):
+        return False
+    for key in ("id", "GUId", "UId"):
+        value = properties.get(key)
+        if isinstance(value, str) and ZSM_ID_RE.search(value):
+            return True
+    return False
+
+
+def _openair_blocks(path: Path) -> list:
+    text = _asset_text(path).replace("\r\n", "\n").replace("\r", "\n")
+    blocks = [block.strip("\n") for block in re.split(r"\n\s*\n", text.strip())]
+    return [block for block in blocks if block.lstrip().startswith("AC ")]
+
+
+def _layout_consistency_error(
+    label: str,
+    combined_path: Path,
+    aip_path: Path,
+    zsm_path: Path,
+) -> Optional[str]:
+    try:
+        if combined_path.suffix.lower() == ".geojson":
+            combined = _geojson_features(combined_path)
+            aip = _geojson_features(aip_path)
+            zsm = _geojson_features(zsm_path)
+            combined_zsm = [row for row in combined if _is_zsm_feature(row)]
+            combined_aip = [row for row in combined if not _is_zsm_feature(row)]
+            if combined_aip != aip:
+                return (
+                    "ZSM AIP-only {0} output does not equal the combined output "
+                    "without ZSM rows".format(label)
+                )
+            if combined_zsm != zsm:
+                return (
+                    "ZSM ZSM-only {0} output does not equal the combined ZSM "
+                    "rows".format(label)
+                )
+        else:
+            combined = _openair_blocks(combined_path)
+            aip = _openair_blocks(aip_path)
+            zsm = _openair_blocks(zsm_path)
+            combined_zsm = [
+                block for block in combined if ZSM_ID_RE.search(block)
+            ]
+            combined_aip = [
+                block for block in combined if not ZSM_ID_RE.search(block)
+            ]
+            if combined_aip != aip:
+                return (
+                    "ZSM AIP-only {0} output does not equal the combined output "
+                    "without ZSM rows".format(label)
+                )
+            if combined_zsm != zsm:
+                return (
+                    "ZSM ZSM-only {0} output does not equal the combined ZSM "
+                    "rows".format(label)
+                )
+    except (OSError, ValueError) as exc:
+        return "ZSM {0} output cannot be compared ({1})".format(label, exc)
+    return None
+
+
+def _id_mismatch_error(label: str, kind: str, actual: set, expected: set) -> str:
+    missing = len(expected - actual)
+    extra = len(actual - expected)
+    return "ZSM {0} {1} output has {2} LFZSMDSTAC ids, expected {3} (missing {4}, unexpected {5})".format(
+        kind, label, len(actual), len(expected), missing, extra
+    )
+
+
+def zsm_output_error(output_dir: Path, required: bool = False) -> Optional[str]:
+    """Return why a required ZSM layer is missing or inconsistent.
+
+    Layout A checks the combined, AIP-only and ZSM-only siblings of the main
+    global VFR and free-flight files. This catches a stale image (no summary),
+    a KML with rejected zones, missing ids in the combined files, ZSM ids in
+    AIP-only files, wrong ZSM ids in ZSM-only files, and content drift between
+    the three variants.
+    """
+    if not required:
+        return None
+
+    summary = read_zsm_summary(output_dir)
+    if not summary:
+        return "zsm-summary.json is missing (stale image or ZSM disabled)"
+    if summary.get("status") != "ok":
+        return "ZSM source status is {0!r}".format(summary.get("status"))
+
+    skipped = summary.get("skipped") or []
+    invalid = [
+        item
+        for item in skipped
+        if not isinstance(item, dict) or item.get("kind") != "inactive"
+    ]
+    if invalid:
+        return "ZSM KML rejected {0} invalid zone(s)".format(len(invalid))
+
+    expected = summary.get("count")
+    if not isinstance(expected, int) or expected <= 0:
+        return "ZSM summary has no valid count"
+
+    raw_ids = summary.get("ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return "ZSM summary has no valid ids"
+    expected_ids = set()
+    for value in raw_ids:
+        if not isinstance(value, str) or not ZSM_ID_RE.fullmatch(value):
+            return "ZSM summary has invalid id {0!r}".format(value)
+        expected_ids.add(value)
+    if len(expected_ids) != len(raw_ids):
+        return "ZSM summary ids are duplicated"
+    if len(expected_ids) != expected:
+        return "ZSM summary lists {0} ids for {1} zones".format(
+            len(expected_ids), expected
+        )
+
+    for label, combined_pattern, aip_pattern, zsm_pattern in ZSM_LAYOUT_ASSETS:
+        combined_path, error = _find_asset(output_dir, combined_pattern)
+        if error:
+            return "ZSM combined {0} output is {1}".format(label, error)
+        aip_path, error = _find_asset(output_dir, aip_pattern)
+        if error:
+            return "ZSM AIP-only {0} output is {1}".format(label, error)
+        zsm_path, error = _find_asset(output_dir, zsm_pattern)
+        if error:
+            return "ZSM ZSM-only {0} output is {1}".format(label, error)
+
+        combined_ids = zsm_ids_in_text(_asset_text(combined_path))
+        if combined_ids != expected_ids:
+            return _id_mismatch_error(
+                label, "combined", combined_ids, expected_ids
+            )
+
+        aip_ids = zsm_ids_in_text(_asset_text(aip_path))
+        if aip_ids:
+            return "ZSM AIP-only {0} output has {1} LFZSMDSTAC ids, expected none".format(
+                label, len(aip_ids)
+            )
+
+        zsm_ids = zsm_ids_in_text(_asset_text(zsm_path))
+        if zsm_ids != expected_ids:
+            return _id_mismatch_error(label, "ZSM-only", zsm_ids, expected_ids)
+
+        problem = _layout_consistency_error(
+            label, combined_path, aip_path, zsm_path
+        )
+        if problem:
+            return problem
+    return None
+
+
+def append_zsm_note(release_body: str, output_dir: Path) -> str:
+    """Append the ZSM provenance/warning to a GitHub release body."""
+    release_body = release_body or ""
+    summary = read_zsm_summary(output_dir)
+    if not summary:
+        return release_body
+
+    status = summary.get("status")
+    if status == "ok":
+        count = summary.get("count")
+        count_text = str(count) if isinstance(count, int) else "unknown"
+        unit = "zone" if count == 1 else "zones"
+        source = summary.get("source") or "stac"
+        kml_url = summary.get("kml_url")
+        if source == "stac":
+            source_text = "the STAC KML"
+        elif kml_url:
+            source_text = "the KML {0}".format(kml_url)
+        else:
+            source_text = "a KML file"
+        edition = summary.get("edition")
+        edition_text = " (edition {0})".format(edition) if edition else ""
+        note = "ZSM: {0} {1} from {2}{3}, fetched {4}.".format(
+            count_text,
+            unit,
+            source_text,
+            edition_text,
+            summary.get("generated_at") or "unknown",
+        )
+        skipped = summary.get("skipped")
+        if isinstance(skipped, list) and skipped:
+            invalid = [
+                item
+                for item in skipped
+                if not isinstance(item, dict) or item.get("kind") != "inactive"
+            ]
+            inactive = len(skipped) - len(invalid)
+            if invalid:
+                note += " {0} invalid zone(s) skipped.".format(len(invalid))
+            if inactive:
+                note += " {0} inactive zone(s) skipped.".format(inactive)
+        note += " " + ZSM_LAYOUT_FILE_NOTE
+    elif status == "failed":
+        note = (
+            "⚠️ ZSM: source unavailable ({0}); this release has no ZSM "
+            "(the existing global files are AIP only; no -zsm siblings)."
+        ).format(summary.get("error") or "unknown error")
+    else:
+        return release_body
+
+    if release_body.strip():
+        return release_body.rstrip() + "\n\n" + note
+    return note
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -83,8 +422,9 @@ def collect_release_files(output_dir: Path) -> list:
     """Return paths of files that should be uploaded to a GitHub release."""
     results = []
     poaff_dir = output_dir / "_POAFF"
-    search_root = poaff_dir if poaff_dir.exists() else output_dir
-    for p in sorted(search_root.rglob("*")):
+    if not poaff_dir.exists():
+        return results
+    for p in sorted(poaff_dir.rglob("*")):
         if p.is_file() and RELEASE_FILENAME_RE.match(p.name):
             results.append(p)
     return results
@@ -93,8 +433,9 @@ def collect_release_files(output_dir: Path) -> list:
 def rename_output_files(output_dir: Path, prefix: str) -> None:
     """Replace the 'global@' prefix with *prefix*@ in every output file."""
     poaff_dir = output_dir / "_POAFF"
-    search_root = poaff_dir if poaff_dir.exists() else output_dir
-    for p in list(search_root.rglob("*")):
+    if not poaff_dir.exists():
+        return
+    for p in list(poaff_dir.rglob("*")):
         if p.is_file() and p.name.startswith("global@"):
             p.rename(p.parent / p.name.replace("global@", f"{prefix}@", 1))
 
