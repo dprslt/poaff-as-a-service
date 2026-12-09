@@ -11,7 +11,7 @@ on:
     # Publish semver tags as releases.
     tags: [ 'v*.*.*' ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "zsm/**" ]
 
 env:
   # Use docker.io for Docker Hub if empty
@@ -82,10 +82,38 @@ jobs:
           context: .
           file: ${{ matrix.dockerfile }}
           push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' && matrix.image_name == 'poaff' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image_name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image_name }}
+
+      - name: ZSM smoke test (CLI image)
+        if: github.event_name == 'pull_request' && matrix.image_name == 'poaff'
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          mkdir -p "$work/input" "$work/output" "$work/fixtures"
+          cp poaff_bpa/input/Tests/99999999_BPa_TestFrequency_xml_SIA-FR.xml \
+             "$work/input/XML_SIA_2026-01-01.xml"
+          cp poaff_bpa/input/Tests/99999999_BPa_TestGroundEstimatedHeight_aixm45.xml \
+             "$work/input/AIXM4.5_all_FR_OM_2026-01-01.xml"
+          (cd "$work/input" && zip -q sia-test.zip XML_SIA_2026-01-01.xml AIXM4.5_all_FR_OM_2026-01-01.xml)
+          cp tests/fixtures/stac_zsm_sample.kml "$work/fixtures/"
+          image="$(printf '%s\n' "${{ steps.meta.outputs.tags }}" | head -n1)"
+          docker run --rm \
+            -v "$work/input:/tmp/input:ro" \
+            -v "$work/output:/app/poaff_bpa/output" \
+            -v "$work/fixtures:/fixtures:ro" \
+            -e POAFF_ZSM_SOURCE=file \
+            -e POAFF_ZSM_KML=/fixtures/stac_zsm_sample.kml \
+            -e POAFF_ZSM_REQUIRED=true \
+            "$image"
+          python3 -c "import json,sys; s=json.load(open(sys.argv[1], encoding='utf-8')); assert s['status']=='ok' and s['count']==2, s" "$work/output/zsm-summary.json"
+          ids="$(grep -o 'LFZSMDSTAC[0-9]*' "$work/output/_POAFF/global@airspaces-vfr.geojson" | sort -u)"
+          test "$(printf '%s\n' "$ids" | wc -l)" -eq 2
+          printf '%s\n' "$ids" | grep -qx LFZSMDSTAC2996
+          printf '%s\n' "$ids" | grep -qx LFZSMDSTAC5991
 
       # Sign the resulting Docker image digest except on PRs.
       # This will only write to the public Rekor transparency log when the Docker

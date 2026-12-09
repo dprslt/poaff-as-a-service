@@ -3,6 +3,7 @@ FROM python:3.8-slim
 
 # Install system dependencies for geospatial libraries
 RUN apt-get update && apt-get install -y \
+    ca-certificates \
     libgeos-dev \
     libproj-dev \
     && rm -rf /var/lib/apt/lists/*

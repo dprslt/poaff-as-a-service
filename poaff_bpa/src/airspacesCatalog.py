@@ -112,6 +112,8 @@ class AsCatalog:
             sSrcFile:str = "POAFF-SUPAIP"
         elif sKeyFile in ["SIA-XML","SIA-AIXM"]:
             sSrcFile:str = "SIA"
+        elif sKeyFile=="ZSM":
+            sSrcFile:str = "ZSM"
         elif sKeyFile=="EuCtrl":
             sSrcFile:str = "EuCtrl"
         else:

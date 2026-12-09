@@ -4,6 +4,7 @@ FROM python:3.8-slim AS base
 
 # ── System dependencies (same as Dockerfile) ──────────────────────────────
 RUN apt-get update && apt-get install -y \
+    ca-certificates \
     libgeos-dev \
     libproj-dev \
     && rm -rf /var/lib/apt/lists/*
