@@ -68,6 +68,7 @@ scriptProcessing = {
     # "BPa-Test4AppDelta2":   {poaffCst.cstSpExecute:    testMode , poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/Tests/",  poaffCst.cstSpSrcFile:"../input/Tests/99999999_BPa_Test4AppendDelta2_aixm45.xml"                   ,poaffCst.cstSpSrcOwner:"http://pascal.bazile.free.fr"},
     # "BPa-Test4AppDelta3":   {poaffCst.cstSpExecute:    testMode , poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/Tests/",  poaffCst.cstSpSrcFile:"../input/Tests/99999999_BPa_Test4kml_aixm45.xml"                            ,poaffCst.cstSpSrcOwner:"http://pascal.bazile.free.fr"},
     "SIA-AIXM":             {poaffCst.cstSpExecute:not(testMode), poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/SIA/",    poaffCst.cstSpSrcFile:"../input/SIA/20260219-20260219_AIRAC-0225_aixm4.5_SIA-FR.xml"                        ,poaffCst.cstSpSrcOwner:"https://www.sia.aviation-civile.gouv.fr"},
+    "ZSM":                  {poaffCst.cstSpExecute:False       , poaffCst.cstSpProcessType:poaffCst.cstSpPtAdd,      poaffCst.cstSpOutPath:"../output/ZSM/",    poaffCst.cstSpSrcFile:"../input/ZSMs/zsm_aixm45.xml"                                                             ,poaffCst.cstSpSrcOwner:"https://www.stac.aviation-civile.gouv.fr/fr/zsm"},
     # "EuCtrl":               {poaffCst.cstSpExecute:not(testMode), poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/EuCtrl/", poaffCst.cstSpSrcFile:"../input/EuCtrl/20231228_AIRAC-1323_aixm4.5_Eurocontrol-Euro.xml"           ,poaffCst.cstSpSrcOwner:"https://www.eurocontrol.int"},
     # "FFVL-Protocoles":      {poaffCst.cstSpExecute:not(testMode), poaffCst.cstSpProcessType:poaffCst.cstSpPtAdd,      poaffCst.cstSpOutPath:"../output/FFVL/",   poaffCst.cstSpSrcFile:"../input/FFVL/20230314_FFVL_ProtocolesParticuliers_BPa_aixm45.xml"          ,poaffCst.cstSpSrcOwner:"https://federation.ffvl.fr"},
     # "BPa-FrenchSS":         {poaffCst.cstSpExecute:True         , poaffCst.cstSpProcessType:poaffCst.cstSpPtAdd,      poaffCst.cstSpOutPath:"../output/BPa/",    poaffCst.cstSpSrcFile:"../input/BPa/20210302_LTA-French1-HR_BPa_aixm45.xml"                        ,poaffCst.cstSpSrcOwner:"http://pascal.bazile.free.fr"},
@@ -282,6 +283,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='POAFF - Paragliding Openair French Files')
     parser.add_argument('--sia-xml', type=str, help='Path to SIA XML file')
     parser.add_argument('--sia-aixm', type=str, help='Path to SIA AIXM file')
+    parser.add_argument('--zsm-aixm', type=str, help='Path to a ZSM AIXM 4.5 file')
     args, remaining = parser.parse_known_args()
     
     # Update scriptProcessing with CLI-provided paths
@@ -291,6 +293,10 @@ if __name__ == '__main__':
     if args.sia_aixm:
         scriptProcessing["SIA-AIXM"][poaffCst.cstSpSrcFile] = args.sia_aixm
         print(f"Using SIA-AIXM file: {args.sia_aixm}")
+    if args.zsm_aixm:
+        scriptProcessing["ZSM"][poaffCst.cstSpExecute] = True
+        scriptProcessing["ZSM"][poaffCst.cstSpSrcFile] = args.zsm_aixm
+        print(f"Using ZSM-AIXM file: {args.zsm_aixm}")
 
     bpaTools.createFolder(outPath)                                          #Initialisation
     bpaTools.createFolder(poaffOutPath)                                     #Initialisation

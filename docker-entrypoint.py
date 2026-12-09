@@ -11,6 +11,14 @@ import zipfile
 import re
 from pathlib import Path
 
+APP_ROOT = Path(__file__).resolve().parent
+APP_SRC = APP_ROOT / "poaff_bpa" / "src"
+if str(APP_SRC) not in sys.path:
+    sys.path.insert(0, str(APP_SRC))
+
+from zsm.entrypoint import has_invalid_skips, prepare_zsm_inputs  # noqa: E402
+
+
 def main():
     # Define paths
     temp_input = Path(os.environ.get("POAFF_INPUT_DIR", "/tmp/input"))
@@ -118,6 +126,42 @@ def main():
     else:
         print("WARNING: No XML file found for encoding conversion")
 
+    # Prepare the optional ZSM source (official STAC KML) before running POAFF.
+    zsm_aixm, zsm_summary = prepare_zsm_inputs(
+        input_dir=APP_ROOT / "poaff_bpa" / "input" / "ZSMs",
+        output_dir=APP_ROOT / "poaff_bpa" / "output",
+        environ=os.environ,
+    )
+    if zsm_summary.get("status") == "ok":
+        print(
+            "ZSM: {0} zones from {1} (edition {2})".format(
+                zsm_summary.get("count"),
+                zsm_summary.get("kml_url"),
+                zsm_summary.get("edition") or "unknown",
+            )
+        )
+        skipped = zsm_summary.get("skipped") or []
+        if skipped:
+            details = "; ".join(
+                "{0}: {1}".format(item.get("id") or "?", item.get("reason"))
+                for item in skipped[:3]
+            )
+            print(
+                "WARNING: ZSM skipped {0} invalid/inactive zone(s): {1}".format(
+                    len(skipped), details
+                )
+            )
+        if has_invalid_skips(zsm_summary) and zsm_summary.get("required"):
+            print("ERROR: ZSM KML has invalid zones and ZSM is required")
+            sys.exit(1)
+    elif zsm_summary.get("status") == "failed":
+        print("WARNING: ZSM import failed: {0}".format(zsm_summary.get("error")))
+        if zsm_summary.get("required"):
+            print("ERROR: ZSM is required for this run")
+            sys.exit(1)
+    else:
+        print("ZSM: skipped")
+
     # Build command line arguments for poaff.py
     cmd_args = ["python", "poaff.py"]
     
@@ -130,6 +174,10 @@ def main():
         aixm_path = f"../input/SIA/src/{aixm_file.relative_to(sia_src).as_posix()}"
         cmd_args.extend(["--sia-aixm", aixm_path])
         print(f"Will pass --sia-aixm {aixm_path}")
+
+    if zsm_aixm is not None:
+        cmd_args.extend(["--zsm-aixm", zsm_aixm])
+        print(f"Will pass --zsm-aixm {zsm_aixm}")
 
     # Change to correct working directory and run poaff.py
     os.chdir("/app/poaff_bpa/src")
