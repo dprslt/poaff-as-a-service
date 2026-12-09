@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document id="root_doc">
+<Schema name="zsm_tampon__kml__11__2026__sample" id="zsm_tampon__kml__11__2026__sample">
+	<SimpleField name="id_zsm_tampon" type="int"></SimpleField>
+	<SimpleField name="code_zsm" type="string"></SimpleField>
+	<SimpleField name="actif" type="int"></SimpleField>
+	<SimpleField name="h_max" type="float"></SimpleField>
+	<SimpleField name="h_survol_m" type="float"></SimpleField>
+	<SimpleField name="espece" type="string"></SimpleField>
+</Schema>
+<Folder><name>zsm_tampon__kml__11__2026__sample</name>
+  <Placemark>
+	<ExtendedData><SchemaData schemaUrl="#zsm_tampon__kml__11__2026__sample">
+		<SimpleData name="id_zsm_tampon">2996</SimpleData>
+		<SimpleData name="code_zsm">ZSM C-74 SEC 033 | 21 - Sixt-Fer-à-Cheval / Chardonnières
+N-21-0000015 | Chardonnieres - (2996)</SimpleData>
+		<SimpleData name="actif">1</SimpleData>
+		<SimpleData name="h_max">2770</SimpleData>
+		<SimpleData name="h_survol_m">3770</SimpleData>
+		<SimpleData name="espece">Gypaète barbu</SimpleData>
+	</SchemaData></ExtendedData>
+	<Polygon><outerBoundaryIs><LinearRing><coordinates>6.77497094996376,46.007111907356 6.77743010617001,46.0080651873737 6.78115912920168,46.0070779806002 6.77900000000000,46.0040000000000 6.77497094996376,46.007111907356</coordinates></LinearRing></outerBoundaryIs></Polygon>
+  </Placemark>
+  <Placemark>
+	<ExtendedData><SchemaData schemaUrl="#zsm_tampon__kml__11__2026__sample">
+		<SimpleData name="id_zsm_tampon">5991</SimpleData>
+		<SimpleData name="code_zsm">ZSM C-05 SEC 1375 | N-27-0000288 | Le Rompeau - (5991)</SimpleData>
+		<SimpleData name="actif">1</SimpleData>
+		<SimpleData name="h_max">2110</SimpleData>
+		<SimpleData name="h_survol_m">3110</SimpleData>
+		<SimpleData name="espece">Gypaète barbu</SimpleData>
+	</SchemaData></ExtendedData>
+	<Polygon><outerBoundaryIs><LinearRing><coordinates>6.90000000000000,45.9000000000000 6.90200000000000,45.9010000000000 6.90300000000000,45.8990000000000 6.90100000000000,45.8980000000000 6.90000000000000,45.9000000000000</coordinates></LinearRing></outerBoundaryIs></Polygon>
+  </Placemark>
+</Folder>
+</Document>
+</kml>
