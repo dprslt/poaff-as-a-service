@@ -18,6 +18,7 @@ from groundEstimatedHeight import GroundEstimatedHeight
 import poaffCst
 import geoRefArea
 from airspacesCatalog import AsCatalog
+import poaffOutputs
 from geojsonArea import GeojsonArea
 from googleMapsArea import GoogleMapsArea
 from geojson2kml import Geojson2Kml
@@ -68,6 +69,7 @@ scriptProcessing = {
     # "BPa-Test4AppDelta2":   {poaffCst.cstSpExecute:    testMode , poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/Tests/",  poaffCst.cstSpSrcFile:"../input/Tests/99999999_BPa_Test4AppendDelta2_aixm45.xml"                   ,poaffCst.cstSpSrcOwner:"http://pascal.bazile.free.fr"},
     # "BPa-Test4AppDelta3":   {poaffCst.cstSpExecute:    testMode , poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/Tests/",  poaffCst.cstSpSrcFile:"../input/Tests/99999999_BPa_Test4kml_aixm45.xml"                            ,poaffCst.cstSpSrcOwner:"http://pascal.bazile.free.fr"},
     "SIA-AIXM":             {poaffCst.cstSpExecute:not(testMode), poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/SIA/",    poaffCst.cstSpSrcFile:"../input/SIA/20260219-20260219_AIRAC-0225_aixm4.5_SIA-FR.xml"                        ,poaffCst.cstSpSrcOwner:"https://www.sia.aviation-civile.gouv.fr"},
+    "ZSM":                  {poaffCst.cstSpExecute:False       , poaffCst.cstSpProcessType:poaffCst.cstSpPtAdd,      poaffCst.cstSpOutPath:"../output/ZSM/",    poaffCst.cstSpSrcFile:"../input/ZSMs/zsm_aixm45.xml"                                                             ,poaffCst.cstSpSrcOwner:"https://www.stac.aviation-civile.gouv.fr/fr/zsm"},
     # "EuCtrl":               {poaffCst.cstSpExecute:not(testMode), poaffCst.cstSpProcessType:poaffCst.cstSpPtAddDelta, poaffCst.cstSpOutPath:"../output/EuCtrl/", poaffCst.cstSpSrcFile:"../input/EuCtrl/20231228_AIRAC-1323_aixm4.5_Eurocontrol-Euro.xml"           ,poaffCst.cstSpSrcOwner:"https://www.eurocontrol.int"},
     # "FFVL-Protocoles":      {poaffCst.cstSpExecute:not(testMode), poaffCst.cstSpProcessType:poaffCst.cstSpPtAdd,      poaffCst.cstSpOutPath:"../output/FFVL/",   poaffCst.cstSpSrcFile:"../input/FFVL/20230314_FFVL_ProtocolesParticuliers_BPa_aixm45.xml"          ,poaffCst.cstSpSrcOwner:"https://federation.ffvl.fr"},
     # "BPa-FrenchSS":         {poaffCst.cstSpExecute:True         , poaffCst.cstSpProcessType:poaffCst.cstSpPtAdd,      poaffCst.cstSpOutPath:"../output/BPa/",    poaffCst.cstSpSrcFile:"../input/BPa/20210302_LTA-French1-HR_BPa_aixm45.xml"                        ,poaffCst.cstSpSrcOwner:"http://pascal.bazile.free.fr"},
@@ -148,6 +150,9 @@ def poaffMergeFiles() -> None:
             oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "cfd", epsilonReduce=poaffCst.cstGeojsonCfdEpsilonReduce)     #Sortie spécifique vol-libre pour affichage dans la CFD (VictorB et https://flyxc.app)
             oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "ff" , epsilonReduce=poaffCst.cstGeojsonEpsilonReduce)        #Sortie globale vol-libre sans zonage géographique
             oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "wrn", epsilonReduce=poaffCst.cstGeojsonEpsilonReduce)        #Sortie globale warning sans zonage géographique
+            for sVariant in poaffOutputs.cstLayoutVariants:                                                                         #Sorties AIP seul et ZSM seul (layout A)
+                oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "vfr", epsilonReduce=poaffCst.cstGeojsonEpsilonReduce, sVariant=sVariant)
+                oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "ff" , epsilonReduce=poaffCst.cstGeojsonEpsilonReduce, sVariant=sVariant)
         oJsArea.saveGeoJsonAirspacesFile4Area(globalAsGeojson, epsilonReduce=poaffCst.cstGeojsonEpsilonReduce)              #Sorties par zonage géographique
 
     #B3/ Construction des sorties Google-Maps (basées sur formalisme GeoJSON)
@@ -166,8 +171,12 @@ def poaffMergeFiles() -> None:
             #oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "all")           #Sortie complète des zones
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "ifr")            #Sortie des zones IFR
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "vfr")            #Sortie des zones VFR
+            for sVariant in poaffOutputs.cstLayoutVariants:                             #Sorties AIP seul et ZSM seul (layout A)
+                oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "vfr", sVariant=sVariant)
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "cfd")            #Sortie spécifique vol-libre pour validation des traces CFD (KevinB et https://flyxc.app)
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "ff")             #Sorties globales vol-libre + warning sans zonage géographique
+            for sVariant in poaffOutputs.cstLayoutVariants:                             #Sorties AIP seul et ZSM seul (layout A)
+                oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "ff", sVariant=sVariant)
         oOpArea.saveOpenairAirspacesFile4Area(globalAsOpenair)                  #Sorties par zonage géographique
     return
 
@@ -282,6 +291,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='POAFF - Paragliding Openair French Files')
     parser.add_argument('--sia-xml', type=str, help='Path to SIA XML file')
     parser.add_argument('--sia-aixm', type=str, help='Path to SIA AIXM file')
+    parser.add_argument('--zsm-aixm', type=str, help='Path to a ZSM AIXM 4.5 file')
     args, remaining = parser.parse_known_args()
     
     # Update scriptProcessing with CLI-provided paths
@@ -291,6 +301,10 @@ if __name__ == '__main__':
     if args.sia_aixm:
         scriptProcessing["SIA-AIXM"][poaffCst.cstSpSrcFile] = args.sia_aixm
         print(f"Using SIA-AIXM file: {args.sia_aixm}")
+    if args.zsm_aixm:
+        scriptProcessing["ZSM"][poaffCst.cstSpExecute] = True
+        scriptProcessing["ZSM"][poaffCst.cstSpSrcFile] = args.zsm_aixm
+        print(f"Using ZSM-AIXM file: {args.zsm_aixm}")
 
     bpaTools.createFolder(outPath)                                          #Initialisation
     bpaTools.createFolder(poaffOutPath)                                     #Initialisation
