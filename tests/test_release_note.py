@@ -273,10 +273,25 @@ class ZsmOutputCheckTest(LayoutAssetMixin, unittest.TestCase):
 
     def test_missing_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIn(
-                "zsm-summary.json is missing",
-                zsm_output_error(Path(tmp), required=True),
+            error = zsm_output_error(Path(tmp), required=True)
+            self.assertIn("zsm-summary.json is missing", error)
+            self.assertNotIn("unreadable", error)
+
+    def test_invalid_json_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "zsm-summary.json").write_text(
+                "{not json", encoding="utf-8"
             )
+            error = zsm_output_error(Path(tmp), required=True)
+            self.assertIn("zsm-summary.json is unreadable or invalid JSON", error)
+            self.assertNotIn("is missing", error)
+
+    def test_non_dict_summary_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_summary(tmp, ["not", "a", "dict"])
+            error = zsm_output_error(Path(tmp), required=True)
+            self.assertIn("zsm-summary.json is invalid (not a JSON object)", error)
+            self.assertNotIn("is missing", error)
 
     def test_ok_layout_before_rename(self):
         with tempfile.TemporaryDirectory() as tmp:

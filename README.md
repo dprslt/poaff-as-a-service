@@ -171,8 +171,10 @@ For example, the published VFR combined file is
 `aip-MM-YY@airspaces-vfr-aip.geojson` and its ZSM-only sibling is
 `aip-MM-YY@airspaces-vfr-zsm.geojson`; the same suffix rule applies to the
 OpenAir `.txt` names. Regional `geo*` files stay as published (AIP + ZSM where
-ZSM applies), and the free-flight warning/except-day variants stay as published
-(they only carry class Q dangerous areas, so they contain no ZSM rows).
+ZSM applies). Warning variants (`-warning`) only carry class Q dangerous areas
+and therefore contain no ZSM rows. The regional except-day OpenAir variants
+(`-forSAT`, `-forSUN`, `-forHOL`) stay combined like the other regional files
+(AIP + ZSM where ZSM applies).
 
 The release guard (`POAFF_ZSM_REQUIRED=true`) checks all three outputs: the
 combined assets must carry exactly the `LFZSMDSTAC…` ids listed in

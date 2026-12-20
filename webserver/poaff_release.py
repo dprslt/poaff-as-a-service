@@ -128,16 +128,30 @@ ZSM_LAYOUT_FILE_NOTE = (
 )
 
 
-def read_zsm_summary(output_dir: Path) -> Optional[dict]:
-    """Read the entrypoint's ZSM report, or ``None`` when it was not written."""
+def load_zsm_summary(output_dir: Path):
+    """Read ``zsm-summary.json``, distinguishing absent from unreadable/invalid.
+
+    Returns ``(summary, error)``: ``error`` is ``"missing"`` when the file does
+    not exist, or a description when it cannot be read/parsed or is not a JSON
+    object. Callers that need the guard fail-closed behaviour should use this
+    instead of :func:`read_zsm_summary`.
+    """
     path = Path(output_dir) / ZSM_SUMMARY_FILE
     if not path.exists():
-        return None
+        return None, "missing"
     try:
         summary = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
-    return summary if isinstance(summary, dict) else None
+        return None, "unreadable or invalid JSON"
+    if not isinstance(summary, dict):
+        return None, "invalid (not a JSON object)"
+    return summary, None
+
+
+def read_zsm_summary(output_dir: Path) -> Optional[dict]:
+    """Read the entrypoint's ZSM report, or ``None`` when absent/invalid."""
+    summary, error = load_zsm_summary(output_dir)
+    return summary if error is None else None
 
 
 def _asset_text(path: Path) -> str:
@@ -290,9 +304,11 @@ def zsm_output_error(output_dir: Path, required: bool = False) -> Optional[str]:
     if not required:
         return None
 
-    summary = read_zsm_summary(output_dir)
-    if not summary:
+    summary, summary_error = load_zsm_summary(output_dir)
+    if summary_error == "missing":
         return "zsm-summary.json is missing (stale image or ZSM disabled)"
+    if summary_error:
+        return "zsm-summary.json is {0}".format(summary_error)
     if summary.get("status") != "ok":
         return "ZSM source status is {0!r}".format(summary.get("status"))
 
