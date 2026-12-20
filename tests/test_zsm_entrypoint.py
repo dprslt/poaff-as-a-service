@@ -22,6 +22,7 @@ class PrepareZsmInputsTest(unittest.TestCase):
             )
             self.assertIsNone(path)
             self.assertEqual(summary["status"], "skipped")
+            self.assertEqual(summary["ids"], [])
             summary_file = Path(tmp) / "output" / "zsm-summary.json"
             self.assertTrue(summary_file.exists())
             self.assertEqual(
@@ -40,6 +41,9 @@ class PrepareZsmInputsTest(unittest.TestCase):
             )
             self.assertEqual(summary["status"], "ok")
             self.assertEqual(summary["count"], 2)
+            self.assertEqual(
+                summary["ids"], ["LFZSMDSTAC2996", "LFZSMDSTAC5991"]
+            )
             self.assertEqual(summary["source"], "file")
             self.assertEqual(summary["required"], False)
             self.assertIsNotNone(path)
@@ -60,6 +64,7 @@ class PrepareZsmInputsTest(unittest.TestCase):
             self.assertIsNone(path)
             self.assertEqual(summary["status"], "failed")
             self.assertEqual(summary["required"], True)
+            self.assertEqual(summary["ids"], [])
             self.assertIn("error", summary)
 
     def test_file_source_requires_kml(self):

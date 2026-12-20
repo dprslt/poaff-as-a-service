@@ -88,6 +88,7 @@ def prepare_zsm(
         "kml_url": kml_url,
         "edition": edition,
         "count": len(report.zones),
+        "ids": ["LFZSMDSTAC{0}".format(zone.stac_id) for zone in report.zones],
         "skipped": skipped,
         "generated_at": now_iso(),
         "output": str(output_path),

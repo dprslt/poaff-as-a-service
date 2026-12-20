@@ -18,6 +18,7 @@ from groundEstimatedHeight import GroundEstimatedHeight
 import poaffCst
 import geoRefArea
 from airspacesCatalog import AsCatalog
+import poaffOutputs
 from geojsonArea import GeojsonArea
 from googleMapsArea import GoogleMapsArea
 from geojson2kml import Geojson2Kml
@@ -149,6 +150,9 @@ def poaffMergeFiles() -> None:
             oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "cfd", epsilonReduce=poaffCst.cstGeojsonCfdEpsilonReduce)     #Sortie spécifique vol-libre pour affichage dans la CFD (VictorB et https://flyxc.app)
             oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "ff" , epsilonReduce=poaffCst.cstGeojsonEpsilonReduce)        #Sortie globale vol-libre sans zonage géographique
             oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "wrn", epsilonReduce=poaffCst.cstGeojsonEpsilonReduce)        #Sortie globale warning sans zonage géographique
+            for sVariant in poaffOutputs.cstLayoutVariants:                                                                         #Sorties AIP seul et ZSM seul (layout A)
+                oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "vfr", epsilonReduce=poaffCst.cstGeojsonEpsilonReduce, sVariant=sVariant)
+                oJsArea.saveGeoJsonAirspacesFile(globalAsGeojson, "ff" , epsilonReduce=poaffCst.cstGeojsonEpsilonReduce, sVariant=sVariant)
         oJsArea.saveGeoJsonAirspacesFile4Area(globalAsGeojson, epsilonReduce=poaffCst.cstGeojsonEpsilonReduce)              #Sorties par zonage géographique
 
     #B3/ Construction des sorties Google-Maps (basées sur formalisme GeoJSON)
@@ -167,8 +171,12 @@ def poaffMergeFiles() -> None:
             #oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "all")           #Sortie complète des zones
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "ifr")            #Sortie des zones IFR
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "vfr")            #Sortie des zones VFR
+            for sVariant in poaffOutputs.cstLayoutVariants:                             #Sorties AIP seul et ZSM seul (layout A)
+                oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "vfr", sVariant=sVariant)
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "cfd")            #Sortie spécifique vol-libre pour validation des traces CFD (KevinB et https://flyxc.app)
             oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "ff")             #Sorties globales vol-libre + warning sans zonage géographique
+            for sVariant in poaffOutputs.cstLayoutVariants:                             #Sorties AIP seul et ZSM seul (layout A)
+                oOpArea.saveOpenairAirspacesFile(globalAsOpenair, "ff", sVariant=sVariant)
         oOpArea.saveOpenairAirspacesFile4Area(globalAsOpenair)                  #Sorties par zonage géographique
     return
 

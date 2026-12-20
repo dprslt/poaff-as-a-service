@@ -8,6 +8,7 @@ import aixmReader
 import aixm2json
 import airspacesCatalog
 from airspacesCatalog import AsCatalog
+import poaffOutputs
 from geoRefArea import enuAreasRef
 import geoRefArea
 
@@ -40,7 +41,7 @@ class GeojsonArea:
         #self.saveGeoJsonAirspacesFile(sFile, "ff", cstFreeFlightZoneExt, epsilonReduce)
         return
 
-    def saveGeoJsonAirspacesFile(self, sFile:str, sContext:str="all", sAreaKey:str=None, epsilonReduce:float=None) -> None:
+    def saveGeoJsonAirspacesFile(self, sFile:str, sContext:str="all", sAreaKey:str=None, epsilonReduce:float=None, sVariant:str=None) -> None:
         oGeoFeatures:list = []
         sContent:str = ""
         oNewHeader:dict = deepcopy(self.oAsCat.oGlobalCatalogHeader)
@@ -52,6 +53,10 @@ class GeojsonArea:
         idx = 0
         for sGlobalKey, oGlobalCat in oGlobalCats.items():                                      #Traitement du catalogue global complet
             idx+=1
+
+            if not poaffOutputs.isAreaInVariant(oGlobalCat, sVariant):                     #Filtrage AIP seul / ZSM seul
+                barre.update(idx)
+                continue
 
             #if oGlobalCat["id"] in ["TMA16169","TMA16170"]:
             #    print(oGlobalCat["id"])
@@ -232,6 +237,7 @@ class GeojsonArea:
         if sContext in ["wrn"]:
             sContent += " / Dangerous areas"
             sFile = sFile.replace(".geojson", "-warning" + ".geojson")
+        sFile = poaffOutputs.applyVariantFileName(sFile, sVariant)
 
         sMsg:str = " file {0} - {1} areas in map"
         if len(oGeoFeatures) == 0:

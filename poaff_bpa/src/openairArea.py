@@ -8,6 +8,7 @@ import aixm2openair
 import poaffCst
 import airspacesCatalog
 from airspacesCatalog import AsCatalog
+import poaffOutputs
 from geoRefArea import enuAreasRef
 import geoRefArea
 
@@ -94,7 +95,7 @@ class OpenairArea:
             self.saveOpenairAirspacesFile(sFile, sContext, sAreaKey)
         return
 
-    def saveOpenairAirspacesFile(self, sFile:str, sContext:str="all", sAreaKey:str="") -> None:
+    def saveOpenairAirspacesFile(self, sFile:str, sContext:str="all", sAreaKey:str="", sVariant:str=None) -> None:
         self.makeCatalogIndex()    #Indexation avec tri alphabetique sur le nom des zones
         if sContext=="cfd":
             self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithTopo")
@@ -105,7 +106,7 @@ class OpenairArea:
             #aToken = ["geoFrenchNorth", "geoFrenchSouth", "geoFrenchNESW", "geoFrenchVosgesJura", "geoFrenchPyrenees", "geoFrenchAlps"]
             #bIsInclude = not bool(sAreaKey in aToken)
             if True:   #old - bIsInclude
-                self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithTopo", None, sAreaKey)   #Construction classique de la carte
+                self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithTopo", None, sAreaKey, sVariant)   #Construction classique de la carte
                 self.saveOpenairAirspacesFile2(sFile, "wrn"   , "-gpsWithTopo", None, sAreaKey)   #Construction de la carte DANGERs
                 if not sAreaKey in ["geoPWCFrenchAlps",""]:    #Ne pas générer les spécificités pour le périmètre "geoPWCFrenchAlps"
                     self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithTopo", "exceptSAT",    sAreaKey)
@@ -115,17 +116,17 @@ class OpenairArea:
             aToken = ["geoPWCFrenchAlps",""]
             bIsInclude = not bool(sAreaKey in aToken)
             if bIsInclude:
-                self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", None,        sAreaKey)   #Construction classique de la carte
+                self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", None,        sAreaKey, sVariant)   #Construction classique de la carte
                 self.saveOpenairAirspacesFile2(sFile, "wrn"   , "-gpsWithoutTopo", None,        sAreaKey)   #Construction de la carte DANGERs
                 self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", "exceptSAT", sAreaKey)
                 self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", "exceptSUN", sAreaKey)
                 self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", "exceptHOL", sAreaKey)
         else:    #context == "all", "ifr" or "vfr"
-            self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithTopo",    None,        sAreaKey)
-            self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", None,        sAreaKey)
+            self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithTopo",    None,        sAreaKey, sVariant)
+            self.saveOpenairAirspacesFile2(sFile, sContext, "-gpsWithoutTopo", None,        sAreaKey, sVariant)
         return
 
-    def saveOpenairAirspacesFile2(self, sFile:str, sContext:str="all", gpsType:str="", exceptDay:str="", sAreaKey:str="") -> None:
+    def saveOpenairAirspacesFile2(self, sFile:str, sContext:str="all", gpsType:str="", exceptDay:str="", sAreaKey:str="", sVariant:str=None) -> None:
         oOutOpenair:list = []
         sContent:str = ""
         aAddHeader:list = []
@@ -142,6 +143,10 @@ class OpenairArea:
         for sGlobalKey, sIdxKey in self.aAsIndex:                                               #Scrutation de l'index des zones triés par nommage
             oGlobalCat = oGlobalCats[sGlobalKey]                                                #Identification de la zone dans le catalogue
             idx+=1
+
+            if not poaffOutputs.isAreaInVariant(oGlobalCat, sVariant):                     #Filtrage AIP seul / ZSM seul
+                barre.update(idx)
+                continue
 
             #if oGlobalCat["id"] in ["TMA16169","TMA16170"]:
             #    print(oGlobalCat["id"])
@@ -265,6 +270,7 @@ class OpenairArea:
             sContent += " / " + ext4exceptDay
             sFile = sFile.replace(".txt", "-" + ext4exceptDay + ".txt")
             if lNbExcludeZone==0: oOutOpenair = []   #Annulation de la sortie cause fichier non-utile (pas de différentiel d'exclusion de zones)
+        sFile = poaffOutputs.applyVariantFileName(sFile, sVariant)
 
         sMsg:str = " file {0} - {1} areas in map".format(sFile, len(oOutOpenair))
         if len(oOutOpenair) == 0:

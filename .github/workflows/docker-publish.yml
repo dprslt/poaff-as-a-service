@@ -110,10 +110,24 @@ jobs:
             -e POAFF_ZSM_REQUIRED=true \
             "$image"
           python3 -c "import json,sys; s=json.load(open(sys.argv[1], encoding='utf-8')); assert s['status']=='ok' and s['count']==2, s" "$work/output/zsm-summary.json"
-          ids="$(grep -o 'LFZSMDSTAC[0-9]*' "$work/output/_POAFF/global@airspaces-vfr.geojson" | sort -u)"
-          test "$(printf '%s\n' "$ids" | wc -l)" -eq 2
-          printf '%s\n' "$ids" | grep -qx LFZSMDSTAC2996
-          printf '%s\n' "$ids" | grep -qx LFZSMDSTAC5991
+          for base in vfr freeflight; do
+            ids="$(grep -o 'LFZSMDSTAC[0-9]*' "$work/output/_POAFF/global@airspaces-${base}.geojson" | sort -u)"
+            test "$(printf '%s\n' "$ids" | wc -l)" -eq 2
+            printf '%s\n' "$ids" | grep -qx LFZSMDSTAC2996
+            printf '%s\n' "$ids" | grep -qx LFZSMDSTAC5991
+            test -s "$work/output/_POAFF/global@airspaces-${base}-aip.geojson"
+            ! grep -q 'LFZSMDSTAC' "$work/output/_POAFF/global@airspaces-${base}-aip.geojson"
+            zsm_ids="$(grep -o 'LFZSMDSTAC[0-9]*' "$work/output/_POAFF/global@airspaces-${base}-zsm.geojson" | sort -u)"
+            test "$zsm_ids" = "$ids"
+          done
+          for base in vfr-gpsWithTopo vfr-gpsWithoutTopo freeflight-gpsWithTopo; do
+            test -s "$work/output/_POAFF/global@airspaces-${base}.txt"
+            test -s "$work/output/_POAFF/global@airspaces-${base}-aip.txt"
+            ! grep -q 'LFZSMDSTAC' "$work/output/_POAFF/global@airspaces-${base}-aip.txt"
+            test -s "$work/output/_POAFF/global@airspaces-${base}-zsm.txt"
+            grep -q 'LFZSMDSTAC2996' "$work/output/_POAFF/global@airspaces-${base}-zsm.txt"
+            grep -q 'LFZSMDSTAC5991' "$work/output/_POAFF/global@airspaces-${base}-zsm.txt"
+          done
 
       # Sign the resulting Docker image digest except on PRs.
       # This will only write to the public Rekor transparency log when the Docker
