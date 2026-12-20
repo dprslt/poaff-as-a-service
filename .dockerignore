@@ -2,6 +2,7 @@ lib/
 bin/
 include/
 poaff_bpa/input/SIA
+poaff_bpa/input/ZSMs/
 poaff_bpa/output/
 venv/
 *.zip

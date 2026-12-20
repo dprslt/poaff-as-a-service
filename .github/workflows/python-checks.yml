@@ -1,0 +1,29 @@
+﻿name: Python checks
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main", "zsm/**" ]
+
+jobs:
+  python:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+
+      - name: Install test dependencies
+        run: python -m pip install --disable-pip-version-check requests==2.32.3
+
+      - name: Syntax check
+        run: python -m compileall -q poaff_bpa/src/zsm docker-entrypoint.py webserver
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
