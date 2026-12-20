@@ -14,7 +14,10 @@ CI behavior is explicit:
 - Pull requests build both images for validation but do not push them to Docker Hub
 - Pushes to `main` and version tags matching `v*.*.*` build and publish both images to Docker Hub
 
-This repo currently only support the SIA AIXM4.5 files workflow.
+The release pipeline processes the SIA AIXM4.5 files and adds the official STAC
+ZSM (Gypaète barbu) layer. The automated SIA release treats the ZSM source as
+required; the web/CLI default is fail-soft unless `POAFF_ZSM_REQUIRED=true`.
+The ZSM import is described in [ZSM source](#zsm-source).
 
 ## Quick Start
 
@@ -141,6 +144,63 @@ POAFF processes SIA (French Civil Aviation Authority) airspace data. The tool ex
    - XML: `XML_SIA_YYYY-MM-DD.xml`
    - AIXM: `AIXM4.5_all_FR_OM_YYYY-MM-DD.xml`
 
+### ZSM source
+
+The official STAC publishes the ZSM “tampon” KML from
+<https://www.stac.aviation-civile.gouv.fr/fr/zsm>. The pipeline reads the latest
+KML at processing time, keeps the stable `LFZSMDSTAC<id_zsm_tampon>` ids, and
+adds the zones as `ZSM/PROTECT` to the same outputs.
+
+It applies the historical POAFF convention for these zones: SFC → 985 ft AGL
+(300 m), active `01/01→31/08` and `01/11→31/12`. The KML is a snapshot; the
+release body records its edition and fetch time.
+
+#### Output files: AIP, ZSM and AIP + ZSM
+
+One run publishes three variants of the main global VFR and free-flight files
+(GeoJSON and OpenAir). The release prefix (`aip-MM-YY@`) replaces `global@`:
+
+| Variant | GeoJSON | OpenAir |
+|---|---|---|
+| **AIP + ZSM** (existing name, unchanged) | `@airspaces-vfr.geojson`, `@airspaces-freeflight.geojson` | `@airspaces-vfr-gpsWithTopo.txt`, `@airspaces-vfr-gpsWithoutTopo.txt`, `@airspaces-freeflight-gpsWithTopo.txt` |
+| **AIP only** (`-aip`) | `@airspaces-vfr-aip.geojson`, `@airspaces-freeflight-aip.geojson` | `@airspaces-vfr-gpsWithTopo-aip.txt`, `@airspaces-vfr-gpsWithoutTopo-aip.txt`, `@airspaces-freeflight-gpsWithTopo-aip.txt` |
+| **ZSM only** (`-zsm`) | `@airspaces-vfr-zsm.geojson`, `@airspaces-freeflight-zsm.geojson` | `@airspaces-vfr-gpsWithTopo-zsm.txt`, `@airspaces-vfr-gpsWithoutTopo-zsm.txt`, `@airspaces-freeflight-gpsWithTopo-zsm.txt` |
+
+For example, the published VFR combined file is
+`aip-MM-YY@airspaces-vfr.geojson`, its AIP-only sibling is
+`aip-MM-YY@airspaces-vfr-aip.geojson` and its ZSM-only sibling is
+`aip-MM-YY@airspaces-vfr-zsm.geojson`; the same suffix rule applies to the
+OpenAir `.txt` names. Regional `geo*` files stay as published (AIP + ZSM where
+ZSM applies). Warning variants (`-warning`) only carry class Q dangerous areas
+and therefore contain no ZSM rows. The regional except-day OpenAir variants
+(`-forSAT`, `-forSUN`, `-forHOL`) stay combined like the other regional files
+(AIP + ZSM where ZSM applies).
+
+The release guard (`POAFF_ZSM_REQUIRED=true`) checks all three outputs: the
+combined assets must carry exactly the `LFZSMDSTAC…` ids listed in
+`zsm-summary.json`, the `-aip` assets must carry none and equal the combined
+output without the ZSM rows, and the `-zsm` assets must carry only those ids and
+equal the combined ZSM rows.
+
+Environment variables (CLI image, web image and GitHub release workflow):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `POAFF_ZSM` | `1` | Set to `0` to skip the ZSM source. |
+| `POAFF_ZSM_SOURCE` | `stac` | `stac`, `file` (use `POAFF_ZSM_KML`), or `none`. An HTTP `POAFF_ZSM_KML` is recorded as `url`. |
+| `POAFF_ZSM_KML` | — | Local KML path or direct KML URL; skips the STAC page lookup. |
+| `POAFF_ZSM_REQUIRED` | `false` | `true` fails the run when the source is unavailable, the KML has invalid zones, or the release assets are missing/short. `sia-release.yml` sets it to `true`. |
+| `POAFF_ZSM_TIMEOUT` | `60` | HTTP timeout in seconds. |
+
+The web UI and the headless `publish_cli.py` both go through
+`docker-entrypoint.py`, so they get the same ZSM layer. The release body gets a
+`ZSM: …` line from `zsm-summary.json`, including a warning when the source was
+unavailable.
+
+The STAC KML is the official source for the Gypaète barbu buffers. It does not
+carry the old INPN APPB zones; those remain in the original 2025 POAFF data
+until a separate APPB source is added.
+
 ### Docker Workflow
 
 The Docker container automates the entire processing pipeline:
@@ -161,6 +221,9 @@ The tool generates several output formats in the mounted output directory:
 - **GeoJSON files**: `*_all.geojson`, `*_freeflight.geojson`, etc.
 - **OpenAir files**: `*_all.txt`, `*_freeflight.txt`, etc.
 - **KML files**: `*_all.kml`, `*_freeflight.kml`, etc.
+- **ZSM layer**: the official STAC Gypaète buffers, merged into the combined
+  global VFR/free-flight files as `ZSM/PROTECT`; the `-aip` siblings carry AIP
+  only and the `-zsm` siblings carry ZSM only
 - **Catalog files**: JSON catalogs of airspace data
 - **Log files**: Processing logs and optimization reports
 

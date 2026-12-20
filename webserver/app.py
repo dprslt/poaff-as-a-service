@@ -22,10 +22,13 @@ import requests
 from flask import Flask, abort, jsonify, render_template, request, send_file
 
 from poaff_release import (
+    append_zsm_note,
     collect_release_files,
     create_github_release,
     parse_airac_from_filename,
     rename_output_files,
+    zsm_output_error,
+    zsm_required_from_env,
 )
 
 app = Flask(__name__)
@@ -289,6 +292,7 @@ def _run_processing(job_id: str, zip_path: Path, job_dir: Path, prefix: str) -> 
             release_body = (release_config["body"] if release_config and release_config.get("body")
                             else airac_info["body"] if airac_info
                             else "")
+            release_body = append_zsm_note(release_body, output_dir)
             is_latest = airac_info["is_latest"] if airac_info else False
 
             if not gh_token or not gh_repo or not tag:
@@ -321,27 +325,43 @@ def _run_processing(job_id: str, zip_path: Path, job_dir: Path, prefix: str) -> 
                     _append_job_log(job_id, f"WARNING: Could not check existing tags: {exc}")
 
                 if not already_exists:
-                    result = create_github_release(
-                        release_files=collect_release_files(output_dir),
-                        github_token=gh_token,
-                        repo=gh_repo,
-                        tag=tag,
-                        release_name=release_name,
-                        release_body=release_body,
-                        is_latest=is_latest,
-                    )
-                    if "error" in result:
-                        _append_job_log(job_id, f"ERROR: Auto-release failed: {result['error']}")
-                    else:
+                    release_files = collect_release_files(output_dir)
+                    if not release_files:
                         _append_job_log(
                             job_id,
-                            f"✓ Release created: {result['release_url']} "
-                            f"({result['uploaded_count']} assets uploaded)"
+                            "ERROR: Auto-release skipped: no release files.",
                         )
-                        with jobs_lock:
-                            j = jobs.get(job_id)
-                            if j:
-                                j["release_result"] = result
+                    else:
+                        zsm_problem = zsm_output_error(
+                            output_dir, required=zsm_required_from_env()
+                        )
+                        if zsm_problem:
+                            _append_job_log(
+                                job_id,
+                                f"ERROR: ZSM release check failed: {zsm_problem}",
+                            )
+                        else:
+                            result = create_github_release(
+                                release_files=release_files,
+                                github_token=gh_token,
+                                repo=gh_repo,
+                                tag=tag,
+                                release_name=release_name,
+                                release_body=release_body,
+                                is_latest=is_latest,
+                            )
+                            if "error" in result:
+                                _append_job_log(job_id, f"ERROR: Auto-release failed: {result['error']}")
+                            else:
+                                _append_job_log(
+                                    job_id,
+                                    f"✓ Release created: {result['release_url']} "
+                                    f"({result['uploaded_count']} assets uploaded)"
+                                )
+                                with jobs_lock:
+                                    j = jobs.get(job_id)
+                                    if j:
+                                        j["release_result"] = result
 
     except ProcessingStopped as exc:
         _append_job_log(job_id, str(exc))
@@ -601,6 +621,13 @@ def create_release(job_id: str):
     release_files = collect_release_files(output_dir)
     if not release_files:
         return jsonify({"error": "No release files found matching the airspace pattern."}), 400
+
+    release_body = append_zsm_note(release_body, output_dir)
+    zsm_problem = zsm_output_error(
+        output_dir, required=zsm_required_from_env()
+    )
+    if zsm_problem:
+        return jsonify({"error": zsm_problem}), 400
 
     result = create_github_release(
         release_files=release_files,
